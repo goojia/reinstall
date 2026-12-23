@@ -3,8 +3,8 @@ mode con cp select=437 >nul
 setlocal EnableDelayedExpansion
 
 set confhome=https://raw.githubusercontent.com/goojia/reinstall/main
-set confhome_cn=https://www.ghproxy.cc/https://raw.githubusercontent.com/goojia/reinstall/main
-rem set confhome_cn=https://www.ghproxy.cc/https://raw.githubusercontent.com/goojia/reinstall/main
+set confhome_cn=https://gh-proxy.com/https://raw.githubusercontent.com/goojia/reinstall/main
+rem set confhome_cn=https://gh-proxy.com/https://raw.githubusercontent.com/goojia/reinstall/main
 
 set pkgs=curl,cpio,p7zip,dos2unix,jq,xz,gzip,zstd,openssl,bind-utils,libiconv,binutils
 set cmds=curl,cpio,p7zip,dos2unix,jq,xz,gzip,zstd,openssl,nslookup,iconv,ar

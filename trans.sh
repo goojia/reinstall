@@ -10,7 +10,7 @@ set -eE
 
 # 用于判断 reinstall.sh 和 trans.sh 是否兼容
 # shellcheck disable=SC2034
-SCRIPT_VERSION=32161FB1-B08B-4A98-8B90-2CB60C8C0BFA
+SCRIPT_VERSION=0FA51FA3-136C-4982-8352-EDC4BDCE124C
 
 # 安装环境下载走 HTTP 代理 (--proxy)
 # 只影响安装环境, 不写入最终系统
@@ -9634,27 +9634,32 @@ if [ -f /configs/tailscale.authkey ] && ! pidof tailscaled >/dev/null; then
     mkdir -p /var/lib/tailscale /run/tailscale
     chmod 700 /var/lib/tailscale
     modprobe tun 2>/dev/null || true
-    while true; do
-        tailscaled --state=/var/lib/tailscale/tailscaled.state \
-            --socket=/run/tailscale/tailscaled.sock --port=41641 || true
-        sleep 5
-    done &
-    # 后台登录, 网络没好就重试, 不阻塞安装
-    # 关 MagicDNS, 防止改掉安装环境的 DNS 解析
-    (
-        for _ in $(seq 1 60); do
-            [ -S /run/tailscale/tailscaled.sock ] && break
-            sleep 2
-        done
-        while ! tailscale --socket=/run/tailscale/tailscaled.sock status --json 2>/dev/null |
-            grep -q '"BackendState": "Running"'; do
-            tailscale --socket=/run/tailscale/tailscaled.sock up \
-                --auth-key=file:/configs/tailscale.authkey \
-                --accept-dns=false \
-                ${hostname:+--hostname="$hostname"} || true
-            sleep 30
-        done
-    ) &
+    # 没有 tun 设备时 tailscaled 起不来, 跳过安装环境登录, 最终系统开机再登录
+    if [ -e /dev/net/tun ]; then
+        while true; do
+            tailscaled --state=/var/lib/tailscale/tailscaled.state \
+                --socket=/run/tailscale/tailscaled.sock --port=41641 || true
+            sleep 5
+        done >/dev/null 2>&1 &
+        # 后台登录, 网络没好就重试, 不阻塞安装
+        # 输出必须重定向, 否则后台循环会占住调用方的管道导致安装挂死
+        # 关 MagicDNS, 防止改掉安装环境的 DNS 解析
+        (
+            for _ in $(seq 1 60); do
+                [ -S /run/tailscale/tailscaled.sock ] && break
+                sleep 2
+            done
+            for _ in $(seq 1 40); do
+                tailscale --socket=/run/tailscale/tailscaled.sock status --json 2>/dev/null |
+                    grep -q '"BackendState": "Running"' && break
+                tailscale --socket=/run/tailscale/tailscaled.sock up \
+                    --auth-key=file:/configs/tailscale.authkey \
+                    --accept-dns=false \
+                    ${hostname:+--hostname="$hostname"} || true
+                sleep 30
+            done
+        ) >/dev/null 2>&1 &
+    fi
 fi
 
 # shellcheck disable=SC2154

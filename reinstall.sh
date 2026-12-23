@@ -7,15 +7,15 @@
 
 set -eE
 confhome=https://raw.githubusercontent.com/goojia/reinstall/main
-confhome_cn=https://www.ghproxy.cc/https://raw.githubusercontent.com/goojia/reinstall/main
-# confhome_cn=https://www.ghproxy.cc/https://raw.githubusercontent.com/goojia/reinstall/main
+confhome_cn=https://gh-proxy.com/https://raw.githubusercontent.com/goojia/reinstall/main
+# confhome_cn=https://gh-proxy.com/https://raw.githubusercontent.com/goojia/reinstall/main
 
 # 国内软件源镜像主机，可用 --mirror 覆盖
 cn_mirror=mirror.nju.edu.cn
 mirror_custom=
 
 # 用于判断 reinstall.sh 和 trans.sh 是否兼容
-SCRIPT_VERSION=32161FB1-B08B-4A98-8B90-2CB60C8C0BFA
+SCRIPT_VERSION=0FA51FA3-136C-4982-8352-EDC4BDCE124C
 
 # 记录要用到的 windows 程序，运行时输出删除 \r
 WINDOWS_EXES='cmd powershell wmic reg diskpart netsh bcdedit mountvol'
