@@ -190,6 +190,9 @@ bash reinstall.sh anolis      7|8|23
 - `--ssh-port PORT` 修改 SSH 端口
 - `--web-port PORT` 修改 Web 端口（安装期间观察日志用）
 - `--frpc-config PATH` 添加 frpc 内网穿透，参数填配置文件的本地路径或 HTTP 链接
+- `--cloudflared TOKEN` 添加 Cloudflare Tunnel 内网穿透，参数填隧道令牌（在 Cloudflare Zero Trust 面板创建隧道时获取），安装期间和新系统开机后都会自动运行
+- `--proxy http://[user:pass@]host:port` 安装环境内的所有下载走此 HTTP 代理（镜像、ISO、驱动、软件包等），代理不写入最终系统
+- `--tailscale tskey-auth-xxxx` 加入 Tailscale 网络，参数填 Auth key（在 Tailscale 后台 Settings > Keys 生成，建议可复用、非临时，Windows 必须可复用），安装期间和新系统开机后都会自动运行，节点身份从安装环境带入新系统
 - `--hostname HOSTNAME` 设置主机名
 - `--dns DNS` 设置 DNS，逗号或空格分隔，同时应用于安装环境和最终系统
 - `--mirror HOST` 指定国内镜像站的主机名，如 `mirrors.sjtug.sjtu.edu.cn`，指定后不再区分国内外；云镜像安装不支持中科大
@@ -268,6 +271,9 @@ bash reinstall.sh dd --img "https://example.com/xxx.xz"
 - `--allow-ping` 设置 Windows 防火墙允许被 Ping（仅限 DD Windows）
 - `--no-lockout-threshold` 禁止多次登录失败时锁定帐户（仅限 DD Windows）
 - `--frpc-config PATH` 添加 frpc 内网穿透（仅限 DD Windows），参数填配置文件的本地路径或 HTTP 链接
+- `--cloudflared TOKEN` 添加 Cloudflare Tunnel 内网穿透（仅限 DD Windows），参数填隧道令牌（在 Cloudflare Zero Trust 面板创建隧道时获取），安装期间和新系统开机后都会自动运行
+- `--proxy http://[user:pass@]host:port` 安装环境内的所有下载走此 HTTP 代理（镜像、ISO、驱动、软件包等），代理不写入最终系统
+- `--tailscale tskey-auth-xxxx` 加入 Tailscale 网络，参数填 Auth key（在 Tailscale 后台 Settings > Keys 生成，建议可复用、非临时，Windows 必须可复用），安装期间和新系统开机后都会自动运行，节点身份从安装环境带入新系统
 - `--cloud-data PATH_OR_URL` 为 DD Linux 镜像注入 cloud-init NoCloud 配置（仅限 DD Linux）
 - `--hold 1` 仅重启到安装环境，不运行安装，用于 SSH 登录验证网络连通性
 - `--hold 2` DD 结束后不重启，用于 SSH 登录修改系统内容，Windows 系统会挂载在 `/os`，Linux 系统**不会**自动挂载
@@ -320,6 +326,9 @@ bash reinstall.sh alpine --hold 1
 - `--ssh-key KEY` 设置 SSH 登录公钥，[格式如下](#--ssh-key)。当使用公钥时，密码为空
 - `--ssh-port PORT` 修改 SSH 端口
 - `--frpc-config PATH` 添加 frpc 内网穿透，参数填配置文件的本地路径或 HTTP 链接
+- `--cloudflared TOKEN` 添加 Cloudflare Tunnel 内网穿透，参数填隧道令牌（在 Cloudflare Zero Trust 面板创建隧道时获取），安装期间和新系统开机后都会自动运行
+- `--proxy http://[user:pass@]host:port` 安装环境内的所有下载走此 HTTP 代理（镜像、ISO、驱动、软件包等），代理不写入最终系统
+- `--tailscale tskey-auth-xxxx` 加入 Tailscale 网络，参数填 Auth key（在 Tailscale 后台 Settings > Keys 生成，建议可复用、非临时，Windows 必须可复用），安装期间和新系统开机后都会自动运行，节点身份从安装环境带入新系统
 
 ### 功能 4: 重启到 <img width="16" height="16" src="https://netboot.xyz/img/favicon.ico" /> netboot.xyz
 
@@ -604,6 +613,9 @@ bash reinstall.sh windows \
   - 可多次设置该参数以添加不同的驱动
 - `--no-auto-drivers` 禁止脚本自动下载驱动，你需要用 `--add-driver` 补全驱动
 - `--frpc-config PATH` 添加 frpc 内网穿透，参数填配置文件的本地路径或 HTTP 链接
+- `--cloudflared TOKEN` 添加 Cloudflare Tunnel 内网穿透，参数填隧道令牌（在 Cloudflare Zero Trust 面板创建隧道时获取），安装期间和新系统开机后都会自动运行
+- `--proxy http://[user:pass@]host:port` 安装环境内的所有下载走此 HTTP 代理（镜像、ISO、驱动、软件包等），代理不写入最终系统
+- `--tailscale tskey-auth-xxxx` 加入 Tailscale 网络，参数填 Auth key（在 Tailscale 后台 Settings > Keys 生成，建议可复用、非临时，Windows 必须可复用），安装期间和新系统开机后都会自动运行，节点身份从安装环境带入新系统
 - `--hold 1` 仅重启到安装环境，不运行安装，用于 SSH 登录验证网络连通性
 - `--hold 2` 用于在进入 Windows 官方安装程序之前，SSH 登录修改 `boot.wim`、`install.wim` 或者其它内容，硬盘挂载在 `/os`
 

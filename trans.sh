@@ -10,7 +10,18 @@ set -eE
 
 # 用于判断 reinstall.sh 和 trans.sh 是否兼容
 # shellcheck disable=SC2034
-SCRIPT_VERSION=8E7C1F52-D04A-4B61-9C3E-2F6A1B7D5E90
+SCRIPT_VERSION=32161FB1-B08B-4A98-8B90-2CB60C8C0BFA
+
+# 安装环境下载走 HTTP 代理 (--proxy)
+# 只影响安装环境, 不写入最终系统
+# wget/apk/curl/pacman/nix/npm 读环境变量, aria2 在 aria2c() 里单独处理
+if [ -f /configs/proxy.url ]; then
+    proxy_url=$(cat /configs/proxy.url)
+    export http_proxy="$proxy_url" https_proxy="$proxy_url"
+    export HTTP_PROXY="$proxy_url" HTTPS_PROXY="$proxy_url"
+    export no_proxy=localhost,127.0.0.1 NO_PROXY=localhost,127.0.0.1
+    export npm_config_proxy="$proxy_url" npm_config_https_proxy="$proxy_url"
+fi
 
 TRUE=0
 FALSE=1
@@ -1846,6 +1857,41 @@ install_alpine() {
         chmod 600 /os/etc/frp/frpc.toml
     fi
 
+    # 安装 cloudflared
+    # alpine 稳定版仓库没有 cloudflared 包（只有 edge/testing）
+    # 因此下载官方静态二进制，musl 也能运行
+    if [ -f /configs/cloudflared.token ]; then
+        mkdir -p /os/usr/local/bin
+        mkdir -p /os/usr/local/etc/cloudflared
+        # 安装环境里已经下载并运行着一份，直接复用，少下载一次
+        if [ -x /usr/local/bin/cloudflared ]; then
+            cp -f /usr/local/bin/cloudflared /os/usr/local/bin/cloudflared
+        else
+            download "$(get_cloudflared_url linux)" /os/usr/local/bin/cloudflared
+        fi
+        chmod a+x /os/usr/local/bin/cloudflared
+        cp -f /configs/cloudflared.token /os/usr/local/etc/cloudflared/token
+        download "$confhome/cloudflared.initd" /os/etc/init.d/cloudflared
+        chmod +x /os/etc/init.d/cloudflared
+        chroot /os addgroup -S cloudflared
+        chroot /os adduser -S -D -H -h /var/empty -s /sbin/nologin -G cloudflared cloudflared
+        chroot /os chown root:cloudflared /usr/local/etc/cloudflared/token
+        chroot /os chmod 640 /usr/local/etc/cloudflared/token
+        chroot /os rc-update add cloudflared default
+    fi
+
+    # 安装 tailscale
+    # 用官方静态二进制, 以 root 运行 (需要 tun 设备)
+    if [ -f /configs/tailscale.authkey ]; then
+        install_tailscale_binaries /os/usr/local/bin
+        install_tailscale_authkey_and_state /os
+        download "$confhome/tailscale-up.sh" /os/usr/local/bin/tailscale-up.sh
+        chmod +x /os/usr/local/bin/tailscale-up.sh
+        download "$confhome/tailscaled.initd" /os/etc/init.d/tailscaled
+        chmod +x /os/etc/init.d/tailscaled
+        chroot /os rc-update add tailscaled default
+    fi
+
     # setup-disk 会自动选择固件，但不包括微码？
     # https://github.com/alpinelinux/alpine-conf/blob/3.18.1/setup-disk.in#L421
     if fw_pkgs="$fw_pkgs $(get_ucode_firmware_pkgs)" && [ -n "$fw_pkgs" ]; then
@@ -2176,6 +2222,53 @@ EOF
         )
     fi
 
+    # cloudflared
+    # NixOS 的 services.cloudflared 只支持 credentialsFile，不支持令牌
+    # 因此直接定义 systemd 服务，令牌文件放在 /etc/nixos 下
+    if [ -f /configs/cloudflared.token ]; then
+        cp /configs/cloudflared.token /os/etc/nixos/
+        chmod 600 /os/etc/nixos/cloudflared.token
+        nix_cloudflared=$(
+            cat <<EOF
+systemd.services.cloudflared = {
+  description = "Cloudflare Tunnel Client Service";
+  after = [ "network-online.target" ];
+  wants = [ "network-online.target" ];
+  wantedBy = [ "multi-user.target" ];
+  serviceConfig = {
+    Type = "simple";
+    Restart = "on-failure";
+    RestartSec = "5s";
+    DynamicUser = true;
+    LoadCredential = "token:/etc/nixos/cloudflared.token";
+    ExecStart = "\${pkgs.cloudflared}/bin/cloudflared tunnel --no-autoupdate run --token-file \\\${CREDENTIALS_DIRECTORY}/token";
+  };
+};
+EOF
+        )
+    fi
+
+    # tailscale
+    # NixOS 自带 services.tailscale, 用 authKeyFile 登录
+    if [ -f /configs/tailscale.authkey ]; then
+        cp /configs/tailscale.authkey /os/etc/nixos/
+        chmod 600 /os/etc/nixos/tailscale.authkey
+        if [ -f /var/lib/tailscale/tailscaled.state ]; then
+            mkdir -p /os/var/lib/tailscale
+            cp -f /var/lib/tailscale/tailscaled.state /os/var/lib/tailscale/
+            chmod 700 /os/var/lib/tailscale
+            chmod 600 /os/var/lib/tailscale/tailscaled.state
+        fi
+        nix_tailscale=$(
+            cat <<EOF
+services.tailscale = {
+  enable = true;
+  authKeyFile = "/etc/nixos/tailscale.authkey";
+};
+EOF
+        )
+    fi
+
     # hostname
     if [ -n "$hostname" ]; then
         nix_hostname="networking.hostName = \"$hostname\";"
@@ -2209,6 +2302,8 @@ boot.kernelParams = [ $(get_ttys console= | quote_word) ];
 $nix_users
 $nix_openssh
 $nix_frpc
+$nix_cloudflared
+$nix_tailscale
 $nix_udev_rules
 $(cat /tmp/nixos_network_config.nix)
 ###################################################
@@ -2373,6 +2468,99 @@ add_frpc_systemd_service_if_need() {
     fi
 }
 
+get_cloudflared_url() {
+    wget "$confhome/get-cloudflared-url.sh" -O- | sh -s "$@"
+}
+
+add_cloudflared_systemd_service_if_need() {
+    local os_dir=$1
+
+    if [ -f /configs/cloudflared.token ]; then
+        mkdir -p "$os_dir/usr/local/bin"
+        mkdir -p "$os_dir/usr/local/etc/cloudflared"
+
+        # 下载 cloudflared 官方静态二进制
+        # 安装环境里已经下载并运行着一份，直接复用，少下载一次
+        if [ -x /usr/local/bin/cloudflared ]; then
+            cp -f /usr/local/bin/cloudflared "$os_dir/usr/local/bin/cloudflared"
+        else
+            download "$(get_cloudflared_url linux)" "$os_dir/usr/local/bin/cloudflared"
+        fi
+        chmod a+x "$os_dir/usr/local/bin/cloudflared"
+
+        # 令牌文件，不带换行
+        cp -f /configs/cloudflared.token "$os_dir/usr/local/etc/cloudflared/token"
+        download "$confhome/cloudflared.service" /tmp/cloudflared.service
+        if [ "$(chroot $os_dir systemctl --version | head -1 | awk '{print $2}')" -ge 247 ]; then
+            # 新版本 systemd
+            sed -i 's/^\[X-Service-New\]$/[Service]/' /tmp/cloudflared.service
+            chroot "$os_dir" chown root:root /usr/local/etc/cloudflared/token
+            chroot "$os_dir" chmod 600 /usr/local/etc/cloudflared/token
+        else
+            # 旧版本 systemd
+            sed -i 's/^\[X-Service-Old\]$/[Service]/' /tmp/cloudflared.service
+            chroot "$os_dir" useradd --system --no-create-home \
+                --home-dir /nonexistent \
+                --shell /sbin/nologin \
+                cloudflared
+            chroot "$os_dir" chown root:cloudflared /usr/local/etc/cloudflared/token
+            chroot "$os_dir" chmod 640 /usr/local/etc/cloudflared/token
+        fi
+
+        # 添加服务
+        add_systemd_service "$os_dir" cloudflared /tmp/cloudflared.service
+    fi
+}
+
+get_tailscale_url() {
+    wget "$confhome/get-tailscale-url.sh" -O- | sh -s "$@"
+}
+
+# 把 tailscale/tailscaled 放到 $1 目录
+# 安装环境里已经下载并运行着一份, 直接复用, 少下载一次
+install_tailscale_binaries() {
+    local dest_dir=$1
+    mkdir -p "$dest_dir"
+    if [ -x /usr/local/bin/tailscale ] && [ -x /usr/local/bin/tailscaled ]; then
+        cp -f /usr/local/bin/tailscale /usr/local/bin/tailscaled "$dest_dir/"
+    else
+        mkdir -p /tmp/tailscale-pkg
+        download "$(get_tailscale_url linux)" /tmp/tailscale-pkg/tailscale.tgz
+        tar xzf /tmp/tailscale-pkg/tailscale.tgz -C /tmp/tailscale-pkg
+        cp -f /tmp/tailscale-pkg/*/tailscale /tmp/tailscale-pkg/*/tailscaled "$dest_dir/"
+        rm -rf /tmp/tailscale-pkg
+    fi
+    chmod a+x "$dest_dir/tailscale" "$dest_dir/tailscaled"
+}
+
+# 把 auth key 和节点身份(state)放进最终系统 $1
+# state 带入后新系统就是同一个节点, 不会多注册一个, 一次性 key 也够用
+install_tailscale_authkey_and_state() {
+    local os_dir=$1
+    mkdir -p "$os_dir/usr/local/etc/tailscale"
+    cp -f /configs/tailscale.authkey "$os_dir/usr/local/etc/tailscale/authkey"
+    chmod 600 "$os_dir/usr/local/etc/tailscale/authkey"
+    if [ -f /var/lib/tailscale/tailscaled.state ]; then
+        mkdir -p "$os_dir/var/lib/tailscale"
+        cp -f /var/lib/tailscale/tailscaled.state "$os_dir/var/lib/tailscale/"
+        chmod 700 "$os_dir/var/lib/tailscale"
+        chmod 600 "$os_dir/var/lib/tailscale/tailscaled.state"
+    fi
+}
+
+add_tailscale_systemd_service_if_need() {
+    local os_dir=$1
+
+    if [ -f /configs/tailscale.authkey ]; then
+        install_tailscale_binaries "$os_dir/usr/local/bin"
+        install_tailscale_authkey_and_state "$os_dir"
+        download "$confhome/tailscale-up.sh" "$os_dir/usr/local/bin/tailscale-up.sh"
+        chmod +x "$os_dir/usr/local/bin/tailscale-up.sh"
+        download "$confhome/tailscaled.service" /tmp/tailscaled.service
+        add_systemd_service "$os_dir" tailscaled /tmp/tailscaled.service
+    fi
+}
+
 get_fs_of_mount_point() {
     local mount_point=$1
 
@@ -2490,6 +2678,12 @@ basic_init() {
 
     # frpc
     add_frpc_systemd_service_if_need $os_dir
+
+    # cloudflared
+    add_cloudflared_systemd_service_if_need $os_dir
+
+    # tailscale
+    add_tailscale_systemd_service_if_need $os_dir
 }
 
 download_and_extract_pacman_pkg() {
@@ -2992,6 +3186,12 @@ aria2c() {
     # --dht-entry-point=router.bittorrent.com:6881 \
     # --dht-entry-point=dht.transmissionbt.com:6881 \
     # --dht-entry-point=router.utorrent.com:6881 \
+    # aria2 不读环境变量里的代理, 用配置文件传, 避免账号密码出现在进程列表和日志里
+    if [ -n "$proxy_url" ]; then
+        (umask 077; printf 'all-proxy=%s\n' "$proxy_url" >/tmp/aria2-proxy.conf)
+        set -- --conf-path=/tmp/aria2-proxy.conf "$@"
+    fi
+
     retry 5 5 stdbuf -oL -eL aria2c \
         -x4 \
         --seed-time=0 \
@@ -3839,6 +4039,31 @@ EOF
         download "$confhome/windows-frpc.xml" "$os_dir/frpc/frpc.xml"
         download "$confhome/windows-frpc.bat" "$os_dir/frpc/frpc.bat"
         bats="$bats frpc\frpc.bat"
+    fi
+
+    # 8. cloudflared
+    if [ -f /configs/cloudflared.token ]; then
+        if [ "$(get_windows_arch_from_windows_drive "$os_dir" | to_lower)" = x86 ]; then
+            os_bit=32
+        else
+            os_bit=64
+        fi
+        mkdir -p "$os_dir/cloudflared/"
+        download "$(get_cloudflared_url windows "$os_bit")" "$os_dir/cloudflared/cloudflared.exe"
+        cp -f /configs/cloudflared.token "$os_dir/cloudflared/token"
+        download "$confhome/windows-cloudflared.xml" "$os_dir/cloudflared/cloudflared.xml"
+        download "$confhome/windows-cloudflared.bat" "$os_dir/cloudflared/cloudflared.bat"
+        bats="$bats cloudflared\cloudflared.bat"
+    fi
+
+    # 9. tailscale
+    # 官方安装包静默安装, auth key 必须可复用 (安装环境已用过一次)
+    if [ -f /configs/tailscale.authkey ]; then
+        mkdir -p "$os_dir/tailscale/"
+        download "$(get_tailscale_url windows)" "$os_dir/tailscale/tailscale-setup.exe"
+        cp -f /configs/tailscale.authkey "$os_dir/tailscale/authkey"
+        download "$confhome/windows-tailscale.bat" "$os_dir/tailscale/tailscale.bat"
+        bats="$bats tailscale\tailscale.bat"
     fi
 
     if $use_gpo; then
@@ -5575,6 +5800,12 @@ install_fnos() {
 
     # frpc
     add_frpc_systemd_service_if_need $os_dir
+
+    # cloudflared
+    add_cloudflared_systemd_service_if_need $os_dir
+
+    # tailscale
+    add_tailscale_systemd_service_if_need $os_dir
 }
 
 install_qcow_by_copy() {
@@ -9378,6 +9609,52 @@ if ls /configs/frpc.* >/dev/null 2>&1 && ! pidof frpc >/dev/null; then
         frpc -c /configs/frpc.* || true
         sleep 5
     done &
+fi
+
+# 设置 cloudflared
+# 并防止重复运行
+if [ -f /configs/cloudflared.token ] && ! pidof cloudflared >/dev/null; then
+    info 'run cloudflared'
+    chmod 600 /configs/cloudflared.token
+    mkdir -p /usr/local/bin
+    download "$(get_cloudflared_url linux)" /usr/local/bin/cloudflared
+    chmod a+x /usr/local/bin/cloudflared
+    while true; do
+        cloudflared tunnel --no-autoupdate run --token-file /configs/cloudflared.token || true
+        sleep 5
+    done &
+fi
+
+# 设置 tailscale
+# 并防止重复运行
+if [ -f /configs/tailscale.authkey ] && ! pidof tailscaled >/dev/null; then
+    info 'run tailscale'
+    chmod 600 /configs/tailscale.authkey
+    install_tailscale_binaries /usr/local/bin
+    mkdir -p /var/lib/tailscale /run/tailscale
+    chmod 700 /var/lib/tailscale
+    modprobe tun 2>/dev/null || true
+    while true; do
+        tailscaled --state=/var/lib/tailscale/tailscaled.state \
+            --socket=/run/tailscale/tailscaled.sock --port=41641 || true
+        sleep 5
+    done &
+    # 后台登录, 网络没好就重试, 不阻塞安装
+    # 关 MagicDNS, 防止改掉安装环境的 DNS 解析
+    (
+        for _ in $(seq 1 60); do
+            [ -S /run/tailscale/tailscaled.sock ] && break
+            sleep 2
+        done
+        while ! tailscale --socket=/run/tailscale/tailscaled.sock status --json 2>/dev/null |
+            grep -q '"BackendState": "Running"'; do
+            tailscale --socket=/run/tailscale/tailscaled.sock up \
+                --auth-key=file:/configs/tailscale.authkey \
+                --accept-dns=false \
+                ${hostname:+--hostname="$hostname"} || true
+            sleep 30
+        done
+    ) &
 fi
 
 # shellcheck disable=SC2154

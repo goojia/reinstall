@@ -1,0 +1,28 @@
+#!/sbin/openrc-run
+
+description="Tailscale node agent"
+
+command="/usr/local/bin/tailscaled"
+command_args="--state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=41641"
+
+# 崩溃后自动重启
+supervisor="supervise-daemon"
+respawn_delay=5
+respawn_max=0
+
+depend() {
+    need net
+    use dns logger
+    after firewall
+}
+
+start_pre() {
+    checkpath --directory --mode 0700 /var/lib/tailscale
+    checkpath --directory --mode 0755 /run/tailscale
+    modprobe tun 2>/dev/null || true
+}
+
+start_post() {
+    # 后台确保已登录, 不阻塞开机
+    /usr/local/bin/tailscale-up.sh &
+}

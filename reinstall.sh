@@ -15,7 +15,7 @@ cn_mirror=mirror.nju.edu.cn
 mirror_custom=
 
 # 用于判断 reinstall.sh 和 trans.sh 是否兼容
-SCRIPT_VERSION=8E7C1F52-D04A-4B61-9C3E-2F6A1B7D5E90
+SCRIPT_VERSION=32161FB1-B08B-4A98-8B90-2CB60C8C0BFA
 
 # 记录要用到的 windows 程序，运行时输出删除 \r
 WINDOWS_EXES='cmd powershell wmic reg diskpart netsh bcdedit mountvol'
@@ -116,6 +116,9 @@ Usage: $reinstall_____ anolis      7|8|23
                        [--ssh-port    PORT]
                        [--web-port    PORT]
                        [--frpc-config PATH]
+                       [--cloudflared TOKEN]
+                       [--proxy       URL]
+                       [--tailscale   AUTHKEY]
 
                        For Windows Only:
                        [--allow-ping]
@@ -4341,6 +4344,15 @@ EOF
         curl -LO "$confhome/get-frpc-url.sh"
         curl -LO "$confhome/frpc.service"
     fi
+    if [ -n "$cloudflared_token" ]; then
+        curl -LO "$confhome/get-cloudflared-url.sh"
+        curl -LO "$confhome/cloudflared.service"
+    fi
+    if [ -n "$tailscale_authkey" ]; then
+        curl -LO "$confhome/get-tailscale-url.sh"
+        curl -LO "$confhome/tailscaled.service"
+        curl -LO "$confhome/tailscale-up.sh"
+    fi
 
     # 可以节省一点内存？
     echo 'export DEBCONF_DROP_TRANSLATIONS=1' |
@@ -4876,6 +4888,20 @@ This script is outdated, please download reinstall.sh again.
     if [ -n "$frpc_config" ]; then
         cat "$frpc_config" >$initrd_dir/configs/frpc.conf
     fi
+    if [ -n "$cloudflared_token" ]; then
+        # 令牌文件不带换行，权限 600
+        printf '%s' "$cloudflared_token" >$initrd_dir/configs/cloudflared.token
+        chmod 600 $initrd_dir/configs/cloudflared.token
+    fi
+    if [ -n "$proxy_url" ]; then
+        # 代理地址可能含账号密码, 同样不进内核参数, 文件 600
+        printf '%s' "$proxy_url" >$initrd_dir/configs/proxy.url
+        chmod 600 $initrd_dir/configs/proxy.url
+    fi
+    if [ -n "$tailscale_authkey" ]; then
+        printf '%s' "$tailscale_authkey" >$initrd_dir/configs/tailscale.authkey
+        chmod 600 $initrd_dir/configs/tailscale.authkey
+    fi
 
     # 收集 cloud-data 打包进 initrd
     if [ -n "$cloud_data" ]; then
@@ -5329,6 +5355,9 @@ mirror:
 ssh-port:
 web-port:|http-port:
 frpc-conf:|frpc-config:
+cloudflared:
+proxy:
+tailscale:
 hold:
 target-disk:
 EOF
@@ -5363,6 +5392,9 @@ no-lockout|no-lockout-threshold
 add-driver:
 no-auto-drivers
 frpc-conf:|frpc-config:
+cloudflared:
+proxy:
+tailscale:
 hold:
 boot-wim:
 target-disk:
@@ -5383,6 +5415,9 @@ web-port:|http-port:
 allow-ping
 no-lockout|no-lockout-threshold
 frpc-conf:|frpc-config:
+cloudflared:
+proxy:
+tailscale:
 cloud-data:
 hold:
 target-disk:
@@ -5618,6 +5653,43 @@ while true; do
 
         # 转为绝对路径
         frpc_config=$(readlink -f "$frpc_config")
+
+        shift 2
+        ;;
+    --cloudflared)
+        [ -n "$2" ] || error_and_exit "Need value for $1"
+
+        # Cloudflare Tunnel 令牌是 base64 风格字符串
+        # 只允许这些字符，避免令牌被拼进服务文件/脚本时出问题
+        if ! grep -qE '^[A-Za-z0-9._=-]+$' <<<"$2"; then
+            error_and_exit "Invalid $1 value: not a Cloudflare Tunnel token"
+        fi
+        cloudflared_token=$2
+
+        shift 2
+        ;;
+    --proxy)
+        [ -n "$2" ] || error_and_exit "Need value for $1"
+
+        # 只支持 http 代理: wget/apk/apt/aria2 都能用
+        # socks5 只有 curl/aria2 支持, 其余工具会静默直连, 因此不接受
+        # 格式 http://[user[:pass]@]host[:port], 不带路径
+        # 账号密码里的特殊字符需百分号编码
+        if ! grep -qE '^http://([A-Za-z0-9._~%+-]+(:[A-Za-z0-9._~%+-]+)?@)?(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:[0-9]+)?/?$' <<<"$2"; then
+            error_and_exit "Invalid $1 value: $2 (expected http://[user:pass@]host:port)"
+        fi
+        proxy_url=${2%/}
+
+        shift 2
+        ;;
+    --tailscale)
+        [ -n "$2" ] || error_and_exit "Need value for $1"
+
+        # Tailscale Auth key 格式 tskey-auth-xxxx
+        if ! grep -qE '^tskey-auth-[A-Za-z0-9-]+$' <<<"$2"; then
+            error_and_exit "Invalid $1 value: not a Tailscale auth key (tskey-auth-...)"
+        fi
+        tailscale_authkey=$2
 
         shift 2
         ;;

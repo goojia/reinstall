@@ -1,0 +1,18 @@
+#!/sbin/openrc-run
+
+description="Cloudflare Tunnel Client"
+
+command="/usr/local/bin/cloudflared"
+command_args="tunnel --no-autoupdate run --token-file /usr/local/etc/cloudflared/token"
+command_user="cloudflared:cloudflared"
+
+# 崩溃后自动重启
+supervisor="supervise-daemon"
+respawn_delay=5
+respawn_max=0
+
+depend() {
+    need net
+    use dns logger
+    after firewall
+}

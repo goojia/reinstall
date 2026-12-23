@@ -1,0 +1,22 @@
+[Unit]
+Description=Cloudflare Tunnel Client Service
+After=network-online.target
+Wants=network-online.target
+
+[X-Service-Old]
+Type=simple
+Restart=on-failure
+RestartSec=5s
+User=cloudflared
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run --token-file /usr/local/etc/cloudflared/token
+
+[X-Service-New]
+Type=simple
+Restart=on-failure
+RestartSec=5s
+DynamicUser=yes
+LoadCredential=token:/usr/local/etc/cloudflared/token
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run --token-file ${CREDENTIALS_DIRECTORY}/token
+
+[Install]
+WantedBy=multi-user.target

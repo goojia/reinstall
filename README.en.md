@@ -190,6 +190,9 @@ bash reinstall.sh anolis      7|8|23
 - `--ssh-port PORT` Change the SSH port
 - `--web-port PORT` Change the Web port (for log observation during installation only)
 - `--frpc-config PATH` Add frpc for intranet tunneling. Parameter can be local filepath or HTTP URL of the configuration file.
+- `--cloudflared TOKEN` Add Cloudflare Tunnel for intranet tunneling. Parameter is the tunnel token (obtained when creating a tunnel in the Cloudflare Zero Trust dashboard). It runs automatically during installation and on boot of the new system.
+- `--proxy http://[user:pass@]host:port` Route all downloads in the installation environment (images, ISOs, drivers, packages) through this HTTP proxy. The proxy is not written into the final system.
+- `--tailscale tskey-auth-xxxx` Join a Tailscale network. Parameter is an auth key (generated in the Tailscale admin console under Settings > Keys; reusable and non-ephemeral recommended, required for Windows). It runs automatically during installation and on boot of the new system, with the node identity carried over from the installation environment.
 - `--hostname HOSTNAME` Set the hostname
 - `--dns DNS` Set the DNS servers (comma or space separated), applied to both the installation environment and the final system
 - `--mirror HOST` Use the specified China mirror host (e.g. `mirrors.sjtug.sjtu.edu.cn`); when set, the China/non-China split is skipped. USTC is not supported for cloud image installation.
@@ -268,6 +271,9 @@ bash reinstall.sh dd --img "https://example.com/xxx.xz"
 - `--allow-ping` Configure Windows Firewall to Allow Ping Responses (DD Windows only)
 - `--no-lockout-threshold` Disable account lockout upon multiple failed login attempts (DD Windows only)
 - `--frpc-config PATH` Add frpc for intranet tunneling (DD Windows only). Parameter can be local filepath or HTTP URL of the configuration file.
+- `--cloudflared TOKEN` Add Cloudflare Tunnel for intranet tunneling (DD Windows only). Parameter is the tunnel token (obtained when creating a tunnel in the Cloudflare Zero Trust dashboard). It runs automatically during installation and on boot of the new system.
+- `--proxy http://[user:pass@]host:port` Route all downloads in the installation environment (images, ISOs, drivers, packages) through this HTTP proxy. The proxy is not written into the final system.
+- `--tailscale tskey-auth-xxxx` Join a Tailscale network. Parameter is an auth key (generated in the Tailscale admin console under Settings > Keys; reusable and non-ephemeral recommended, required for Windows). It runs automatically during installation and on boot of the new system, with the node identity carried over from the installation environment.
 - `--cloud-data PATH_OR_URL` Inject cloud-init NoCloud configuration into the DD'd Linux image (DD Linux only)
 - `--hold 1` Reboot only into install environment, without running installer, only for SSH connect to test network connection.
 - `--hold 2` Prevent reboot after the DD process finishes. For SSH login to modify system content. The Windows system will be mounted at `/os`, but Linux systems will **NOT** be automatically mounted.
@@ -320,6 +326,9 @@ bash reinstall.sh alpine --hold 1
 - `--ssh-key KEY` Set up SSH login public key, [formatted as follows](#--ssh-key). When using public key, password is empty.
 - `--ssh-port PORT` Change SSH port
 - `--frpc-config PATH` Add frpc for intranet tunneling. Parameter can be local filepath or HTTP URL of the configuration file.
+- `--cloudflared TOKEN` Add Cloudflare Tunnel for intranet tunneling. Parameter is the tunnel token (obtained when creating a tunnel in the Cloudflare Zero Trust dashboard). It runs automatically during installation and on boot of the new system.
+- `--proxy http://[user:pass@]host:port` Route all downloads in the installation environment (images, ISOs, drivers, packages) through this HTTP proxy. The proxy is not written into the final system.
+- `--tailscale tskey-auth-xxxx` Join a Tailscale network. Parameter is an auth key (generated in the Tailscale admin console under Settings > Keys; reusable and non-ephemeral recommended, required for Windows). It runs automatically during installation and on boot of the new system, with the node identity carried over from the installation environment.
 
 ### Feature 4: Reboot to <img width="16" height="16" src="https://netboot.xyz/img/favicon.ico" /> netboot.xyz
 
@@ -604,6 +613,9 @@ bash reinstall.sh windows \
   - This parameter can be set multiple times to add different driver.
 - `--no-auto-drivers` Prevent the script automatically download drivers. You need to use `--add-driver` to add the missing drivers.
 - `--frpc-config PATH` Add frpc for intranet tunneling. Parameter can be local filepath or HTTP URL of the configuration file.
+- `--cloudflared TOKEN` Add Cloudflare Tunnel for intranet tunneling. Parameter is the tunnel token (obtained when creating a tunnel in the Cloudflare Zero Trust dashboard). It runs automatically during installation and on boot of the new system.
+- `--proxy http://[user:pass@]host:port` Route all downloads in the installation environment (images, ISOs, drivers, packages) through this HTTP proxy. The proxy is not written into the final system.
+- `--tailscale tskey-auth-xxxx` Join a Tailscale network. Parameter is an auth key (generated in the Tailscale admin console under Settings > Keys; reusable and non-ephemeral recommended, required for Windows). It runs automatically during installation and on boot of the new system, with the node identity carried over from the installation environment.
 - `--hold 1` Reboot only into install environment, without running installer, only for SSH connect to test network connection.
 - `--hold 2` Allow SSH connections for modifying `boot.wim`, `install.wim` or other contents before rebooting into the official Windows installation program, with the disk mounted at `/os`.
 

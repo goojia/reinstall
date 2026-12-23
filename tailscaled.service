@@ -1,0 +1,22 @@
+[Unit]
+Description=Tailscale node agent
+Documentation=https://tailscale.com/docs/
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+ExecStart=/usr/local/bin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=41641
+ExecStartPost=/usr/local/bin/tailscale-up.sh
+ExecStopPost=/usr/local/bin/tailscaled --cleanup
+Restart=on-failure
+RestartSec=5s
+RuntimeDirectory=tailscale
+RuntimeDirectoryMode=0755
+StateDirectory=tailscale
+StateDirectoryMode=0700
+# 首次登录可能要等网络, 放宽启动超时
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

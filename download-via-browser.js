@@ -13,8 +13,18 @@ if (!targetUrl || !savePath) {
     let browser = null;
 
     try {
+        const proxyUrl = process.env.http_proxy || process.env.HTTP_PROXY;
+        let proxy;
+        if (proxyUrl) {
+            const u = new URL(proxyUrl);
+            proxy = { server: `${u.protocol}//${u.host}` };
+            if (u.username) proxy.username = decodeURIComponent(u.username);
+            if (u.password) proxy.password = decodeURIComponent(u.password);
+        }
+
         browser = await chromium.launch({
             headless: true,
+            proxy,
             executablePath: "/usr/bin/chromium-headless-shell",
             args: [
                 "--no-sandbox",
