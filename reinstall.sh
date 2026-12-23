@@ -6,9 +6,9 @@
 # alpine 默认没有 bash，因此 shebang 用 sh，再 exec 切换到 bash
 
 set -eE
-confhome=https://raw.githubusercontent.com/bin456789/reinstall/main
-confhome_cn=https://cnb.cool/bin456789/reinstall/-/git/raw/main
-# confhome_cn=https://www.ghproxy.cc/https://raw.githubusercontent.com/bin456789/reinstall/main
+confhome=https://raw.githubusercontent.com/goojia/reinstall/main
+confhome_cn=https://www.ghproxy.cc/https://raw.githubusercontent.com/goojia/reinstall/main
+# confhome_cn=https://www.ghproxy.cc/https://raw.githubusercontent.com/goojia/reinstall/main
 
 # 国内软件源镜像主机，可用 --mirror 覆盖
 cn_mirror=mirror.nju.edu.cn
