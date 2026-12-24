@@ -15,5 +15,5 @@ if /usr/local/bin/tailscale --socket="$socket" status --json 2>/dev/null |
     /usr/local/bin/tailscale --socket="$socket" set --accept-dns=true || true
 else
     /usr/local/bin/tailscale --socket="$socket" up \
-        --auth-key=file:/usr/local/etc/tailscale/authkey
+        --auth-key=file:/usr/local/etc/tailscale/authkey --accept-dns=true
 fi
